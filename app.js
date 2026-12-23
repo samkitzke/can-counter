@@ -312,7 +312,7 @@ async function driveCall(body,timeout){
   const ctl=window.AbortController?new AbortController():null,t=ctl&&setTimeout(()=>ctl.abort(),timeout||25000);
   let r;
   try{r=await fetch(S.drive.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,key:S.drive.key}),signal:ctl?ctl.signal:undefined,redirect:'follow'})}
-  catch(e){throw{code:'offline'}}
+  catch(e){throw{code:navigator.onLine===false?'offline':(e&&e.name==='AbortError'?'slow':'unreachable')}}
   finally{t&&clearTimeout(t)}
   let j;try{j=await r.json()}catch(e){throw{code:'bad'}}
   if(!j||!j.ok)throw{code:j&&j.error==='wrong key'?'key':'bad',msg:j&&j.error};
@@ -321,6 +321,8 @@ async function driveCall(body,timeout){
 const driveErr=e=>{const c=e&&e.code;
   return c==='setup'?'Google Drive isn\u2019t set up yet (Menu, Google Drive).'
    :c==='offline'?'No signal right now. It\u2019ll go to Google Drive on its own when you\u2019re back online.'
+   :c==='unreachable'?'Couldn\u2019t reach your Google script. In the script editor, open Deploy, then Manage deployments, and check it\u2019s a Web app with Who has access set to Anyone. Use the Web app URL that ends in /exec.'
+   :c==='slow'?'Your Google script took too long to answer. It\u2019ll try again later.'
    :c==='key'?'The Google script\u2019s key doesn\u2019t match. Check Menu, Google Drive.'
    :'Google Drive didn\u2019t answer. It\u2019ll try again later.'};
 async function toDrive(v){
