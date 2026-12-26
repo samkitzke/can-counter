@@ -248,12 +248,37 @@ $('#more').onclick=moreMenu;
 
 /* ---------- stores ---------- */
 function storesDlg(){
+  const MODES=[['chain','By chain'],['recent','Recent'],['az','A–Z']];
+  const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const lastVisit=s=>S.visits.filter(v=>v.store===s.name).reduce((m,v)=>{const k=(v.date||'')+' '+(v.time||'');return k>m?k:m},'');
+  const lastUsed=s=>{const lv=lastVisit(s),t=lv?Date.parse(lv.replace(' ','T'))||0:0;return Math.max(t,s.opened||0)};
+  const nice=s=>{const lv=lastVisit(s);if(!lv)return'No visits yet';const [y,m,d]=lv.slice(0,10).split('-');return 'Last visit '+MON[+m-1]+' '+(+d)};
+  const chain=s=>String(s.name).trim().split(/\s+/)[0].toLowerCase();
+  const byName=(a,b)=>String(a.name).localeCompare(String(b.name),undefined,{sensitivity:'base',numeric:true});
+  const row=s=>`<div class="li${s.id===S.cur?' cur':''}"><div class="t"><b>${esc(s.name)}</b><small>${esc(nice(s))} · ${s.coolers.length} cooler${s.coolers.length===1?'':'s'}: ${esc(s.coolers.map(c=>c.name).join(', '))}</small></div>
+      <button class="sm" data-rn="${esc(s.id)}">Rename</button>${s.id===S.cur?'':`<button class="sm" data-go="${esc(s.id)}" style="background:var(--blue);color:#fff">Open</button>`}</div>`;
+  const grp=(t,n)=>`<p style="margin:14px 0 2px;font-weight:900">${esc(t)} <span class="note" style="font-weight:400">· ${n}</span></p>`;
+  function listHTML(mode){
+    const ss=[...S.stores];
+    if(mode==='az')return ss.sort(byName).map(row).join('');
+    if(mode==='recent')return ss.sort((a,b)=>lastUsed(b)-lastUsed(a)||byName(a,b)).map(row).join('');
+    // by chain: stores that share a first word (Walmart, Meijer, Schnucks…) are grouped, A–Z; the rest go under Other
+    const count={};ss.forEach(s=>{const c=chain(s);count[c]=(count[c]||0)+1});
+    const groups={},other=[];
+    ss.forEach(s=>{const c=chain(s);if(count[c]>1)(groups[c]=groups[c]||[]).push(s);else other.push(s)});
+    const keys=Object.keys(groups).sort((a,b)=>a.localeCompare(b));
+    let h=keys.map(k=>{const g=groups[k].sort(byName);return grp(String(g[0].name).trim().split(/\s+/)[0],g.length)+g.map(row).join('')}).join('');
+    if(other.length)h+=(keys.length?grp('Other',other.length):'')+other.sort(byName).map(row).join('');
+    return h;
+  }
   const draw=()=>{
-    open('Stores',S.stores.map(s=>`<div class="li${s.id===S.cur?' cur':''}"><div class="t"><b>${esc(s.name)}</b><small>${s.coolers.length} cooler${s.coolers.length===1?'':'s'}: ${esc(s.coolers.map(c=>c.name).join(', '))}</small></div>
-      <button class="sm" data-rn="${esc(s.id)}">Rename</button>${s.id===S.cur?'':`<button class="sm" data-go="${esc(s.id)}" style="background:var(--blue);color:#fff">Open</button>`}</div>`).join('')
+    const mode=MODES.some(m=>m[0]===S.storeSort)?S.storeSort:'chain';
+    const seg=S.stores.length>1?`<div class="seg" role="group" aria-label="Sort stores" style="display:flex;margin:0 0 6px">${MODES.map(([k,l])=>`<button data-ss="${k}" aria-pressed="${k===mode}" style="flex:1;font-size:14px">${l}</button>`).join('')}</div>`:'';
+    open('Stores',seg+listHTML(mode)
       +'<button class="btn pri" id="stAdd" style="width:100%;margin-top:12px">+ New store</button><p class="note">Each store remembers its own coolers, so you set them up once.</p>');
     $('#dlgB').onclick=e=>{const b=e.target.closest('button');if(!b)return;
-      if(b.dataset.go){S.cur=b.dataset.go;push('settings');render();dlg.close();window.scrollTo({top:0})}
+      if(b.dataset.ss){S.storeSort=b.dataset.ss;saveLocal();return draw()}
+      if(b.dataset.go){S.cur=b.dataset.go;const so=S.stores.find(s=>s.id===S.cur);if(so)so.opened=Date.now();push('settings');render();dlg.close();window.scrollTo({top:0})}
       if(b.dataset.rn)nameDlg(S.stores.find(s=>s.id===b.dataset.rn));
       if(b.id==='stAdd')nameDlg(null);};
   };
